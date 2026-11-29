@@ -82,4 +82,6 @@
 
 ## 🐛 Bug Reports & Feedback
 
-Found a bug or have a feature request? Please report it on the **[GitHub Issue Tracker](https://github.com/gOOvER/Parrot-Reforged/issues)** (please include your WoW client version, addon version, and any Lua errors if available).
+Found a bug or have a feature request? Please report it on the **[GitHub Issue Tracker](https://github.com/WoW-Addons-Reforged/Parrot-Reforged/issues)** (please include your WoW client version, addon version, and any Lua errors if available).
+
+See [`CONTRIBUTORS.md`](CONTRIBUTORS.md) for everyone who has contributed to **Parrot Reforged**.

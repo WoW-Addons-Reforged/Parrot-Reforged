@@ -5,7 +5,7 @@ All notable changes to **Parrot Reforged** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.2] - 2026-11-29
 
 ### Fixed
 - **Secret Frame Dimension Guards & `LibWindow-1.1` Embed (`Code/Display.lua`, `embeds.xml`)**: Added `hasSecretSize()` (`pcall(frame.GetSize)` + `issecretvalue`), ensured `stopIconGlow()` runs before returning on secret dimensions, extended `guardGlowOnUpdate()` to `_ProcGlowParrotGlow`, and fixed the `LibWindow-1.1` include path in `embeds.xml` (`LibWindow-1.1.lua`) (PR #1 by TrueOsiris).
