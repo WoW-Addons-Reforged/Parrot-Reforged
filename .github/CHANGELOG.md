@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Secret Frame Dimension Guards & `LibWindow-1.1` Embed (`Code/Display.lua`, `embeds.xml`)**: Added `hasSecretSize()` (`pcall(frame.GetSize)` + `issecretvalue`), ensured `stopIconGlow()` runs before returning on secret dimensions, extended `guardGlowOnUpdate()` to `_ProcGlowParrotGlow`, and fixed the `LibWindow-1.1` include path in `embeds.xml` (`LibWindow-1.1.lua`) (PR #1 by TrueOsiris).
 - **Pooled `LibCustomGlow-1.0` `OnUpdate` Guard (`Code/Display.lua`)**: Re-wrap `OnUpdate` whenever `LibCustomGlow` acquires a pooled glow frame and overwrites `OnUpdate` (comparing against `_parrotWrappedOnUpdate` instead of a one-time `_parrotGuarded` flag).
 
 ## [1.0.1] - 2026-11-14
