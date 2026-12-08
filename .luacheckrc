@@ -108,6 +108,7 @@ globals = {
 	"strjoin",
 	"strsplit",
 	"tostringall",
+	"UnitAffectingCombat",
 	"UnitAura",
 	"UnitCanAttack",
 	"UnitClass",

@@ -5,6 +5,12 @@ All notable changes to **Parrot Reforged** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-08
+
+### Fixed
+- **Fallback Outgoing Damage Source Attribution (`Code/CombatFeedFallback.lua`, #2)**: Prevented `UNIT_COMBAT` events on `"target"` from displaying other players' or party members' damage and misses as your own outgoing combat text on WoW Forever (`16001`) and Retail `12.x` when `COMBAT_LOG_EVENT_UNFILTERED` is blocked. `UNIT_COMBAT("target")` now requires active player offensive engagement on the matching target GUID (a recent non-helpful spell cast within `1.5s`, an active player-owned harmful DoT in combat, or active auto-attack/auto-shot in combat), and is automatically suppressed whenever `C_DamageMeter` delivers authoritative player-only deltas (`0.25s` polling with final flush on combat end).
+- **GitHub Issue Templates (`.github/ISSUE_TEMPLATE/`)**: Replaced leftover Factionizer placeholders in `bug_report.yml` and `feature_request.yml` with Parrot Reforged labels and reproduction steps.
+
 ## [1.0.2] - 2026-11-29
 
 ### Fixed

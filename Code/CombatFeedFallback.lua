@@ -94,9 +94,28 @@ local MISS_ACTION_MAP = {
 }
 
 local ATTRIBUTION_WINDOW = 3.5
+local OFFENSIVE_ATTRIBUTION_WINDOW = 1.5
 local PERIODIC_AURA_WINDOW = 30
 local lastPlayerSpellID, lastPlayerSpellTime
+local lastOffensiveSpellID, lastOffensiveSpellTime, lastOffensiveTargetGUID
 local recentPlayerCasts = {}
+
+local IsHelpfulSpellCompat = (C_Spell and C_Spell.IsSpellHelpful) or _G.IsHelpfulSpell
+local IsHarmfulSpellCompat = (C_Spell and C_Spell.IsSpellHarmful) or _G.IsHarmfulSpell
+
+local function isPurelyHelpfulSpell(spellID)
+	if not spellID then return false end
+	local helpful, harmful = false, false
+	if IsHelpfulSpellCompat then
+		local ok, res = pcall(IsHelpfulSpellCompat, spellID)
+		if ok and res then helpful = true end
+	end
+	if IsHarmfulSpellCompat then
+		local ok, res = pcall(IsHarmfulSpellCompat, spellID)
+		if ok and res then harmful = true end
+	end
+	return helpful and not harmful
+end
 
 local function recordRecentCast(spellID)
 	local now = GetTime()
@@ -119,13 +138,31 @@ function module:OnUnitSpellcastSucceeded(uid, event, unit, castGUID, spellID)
 		local mountOk, mountID = pcall(C_MountJournal.GetMountFromSpell, cleanSpellID)
 		if mountOk and mountID and mountID ~= 0 then return end
 	end
+	local now = GetTime()
 	lastPlayerSpellID = cleanSpellID
-	lastPlayerSpellTime = GetTime()
+	lastPlayerSpellTime = now
 	recordRecentCast(cleanSpellID)
+
+	if UnitExists("target") and UnitCanAttack("player", "target") and not isPurelyHelpfulSpell(cleanSpellID) then
+		lastOffensiveSpellID = cleanSpellID
+		lastOffensiveSpellTime = now
+		lastOffensiveTargetGUID = SafeUnitGUID("target")
+	end
 end
 
 local function hasRecentCast()
 	return lastPlayerSpellID and lastPlayerSpellTime and (GetTime() - lastPlayerSpellTime) <= ATTRIBUTION_WINDOW
+end
+
+local function hasRecentOffensiveCast(targetGUID)
+	if not lastOffensiveSpellID or not lastOffensiveSpellTime then return nil end
+	if (GetTime() - lastOffensiveSpellTime) > OFFENSIVE_ATTRIBUTION_WINDOW then return nil end
+	if lastOffensiveTargetGUID and targetGUID and lastOffensiveTargetGUID ~= "" and targetGUID ~= "" then
+		if not IsSecretValue(lastOffensiveTargetGUID) and not IsSecretValue(targetGUID) and lastOffensiveTargetGUID ~= targetGUID then
+			return nil
+		end
+	end
+	return lastOffensiveSpellID
 end
 
 local function findActiveRecentAura(unitTarget, filter)
@@ -171,18 +208,28 @@ local function isAutoAttacking()
 	return false
 end
 
-local function outgoingDamageSpell()
-	if hasRecentCast() then
-		return lastPlayerSpellID
+local damageMeterActive = false
+
+local function isPlayerInCombat()
+	return (UnitAffectingCombat and UnitAffectingCombat("player")) or InCombatLockdown() or false
+end
+
+local function outgoingDamageSpell(targetGUID)
+	local recentSpell = hasRecentOffensiveCast(targetGUID)
+	if recentSpell then
+		return recentSpell, true
+	end
+	if not isPlayerInCombat() then
+		return nil, false
 	end
 	local dot = findActiveRecentAura("target", "HARMFUL|PLAYER")
 	if dot then
-		return dot
+		return dot, true
 	end
 	if isAutoAttacking() then
-		return AUTO_ATTACK_SPELL
+		return AUTO_ATTACK_SPELL, false
 	end
-	return nil
+	return nil, false
 end
 
 function module:OnUnitCombat(uid, event, unitTarget, action, flagText, amount, schoolMask)
@@ -214,14 +261,20 @@ function module:OnUnitCombat(uid, event, unitTarget, action, flagText, amount, s
 			local pGUID = SafeUnitGUID("player") or "player"
 			local pName = SafeUnitName("player", UNKNOWN)
 			if DAMAGE_ACTIONS[action] then
-				local spellID = outgoingDamageSpell()
-				if spellID and cleanSchool then
+				-- When C_DamageMeter provides readable player-only deltas, suppress UNIT_COMBAT("target")
+				-- to prevent attributing other players' damage and duplicating our own hits.
+				if damageMeterActive then return end
+				local spellID = outgoingDamageSpell(tGUID)
+				-- Never attribute target damage when the player has no active offensive engagement with this target
+				if not spellID then return end
+				if cleanSchool then
 					spellSchoolCache[spellID] = cleanSchool
 				end
 				fire("Outgoing", "Melee damage", amount, spellID, isCrit, tGUID, tName, pGUID, pName, nil, cleanSchool)
 			elseif missSuffix then
-				local spellID = hasRecentCast() and lastPlayerSpellID or nil
-				if spellID then
+				local spellID, isSkill = outgoingDamageSpell(tGUID)
+				if not spellID then return end
+				if isSkill then
 					fireMiss("Outgoing", "Skill " .. missSuffix, action, amount, spellID, tGUID, tName, pGUID, pName)
 				else
 					fireMiss("Outgoing", "Melee " .. missSuffix, action, amount, nil, tGUID, tName, pGUID, pName)
@@ -328,11 +381,19 @@ local function safeAddZero(value)
 	return nil
 end
 
-local function pollDamageMeterType(meterType, category, name)
+local function getDamageMeterSessionType()
+	if Enum and Enum.DamageMeterSessionType and Enum.DamageMeterSessionType.Current ~= nil then
+		return Enum.DamageMeterSessionType.Current
+	end
+	return 0
+end
+
+local function pollDamageMeterType(meterType, category, name, emitEvents)
 	local ok, playerGUID = pcall(UnitGUID, "player")
 	if not ok or not playerGUID then return end
 
-	local okSource, source = pcall(C_DamageMeter.GetCombatSessionSourceFromType, 0, meterType, playerGUID)
+	local sessionType = getDamageMeterSessionType()
+	local okSource, source = pcall(C_DamageMeter.GetCombatSessionSourceFromType, sessionType, meterType, playerGUID)
 	if not okSource or not source then return end
 
 	local okSpells, combatSpells = pcall(function() return source.combatSpells end)
@@ -346,13 +407,16 @@ local function pollDamageMeterType(meterType, category, name)
 			spellSchoolCache[spellID] = schoolMask
 		end
 		if spellID and totalAmount and totalAmount > 0 then
+			if meterType == Enum.DamageMeterType.DamageDone then
+				damageMeterActive = true
+			end
 			local key = meterType .. ":" .. spellID
 			local previous = damageMeterLastTotals[key] or 0
 			local delta = totalAmount - previous
 			if delta < 0 then delta = totalAmount end
 			damageMeterLastTotals[key] = totalAmount
 
-			if delta > 0 then
+			if emitEvents and delta > 0 then
 				fire(category, name, delta, spellID, false, nil, nil, "player",
 					SafeUnitName("player", UNKNOWN), ns.Compat.GetSpellName(spellID), schoolMask)
 			end
@@ -360,19 +424,23 @@ local function pollDamageMeterType(meterType, category, name)
 	end
 end
 
-local function pollDamageMeter()
-	pollDamageMeterType(Enum.DamageMeterType.DamageDone, "Outgoing", "Melee damage")
-	pollDamageMeterType(Enum.DamageMeterType.HealingDone, "Outgoing", "Heals")
+local function pollDamageMeter(emitEvents)
+	if emitEvents == nil then emitEvents = true end
+	pollDamageMeterType(Enum.DamageMeterType.DamageDone, "Outgoing", "Melee damage", emitEvents)
+	pollDamageMeterType(Enum.DamageMeterType.HealingDone, "Outgoing", "Heals", emitEvents)
 end
 
 function module:StartDamageMeterPolling()
 	if not Parrot.combatLogBlocked or not damageMeterAvailable() or damageMeterTicker then return end
-	wipe(damageMeterLastTotals)
-	damageMeterTicker = C_Timer.NewTicker(0.5, pollDamageMeter)
+	pollDamageMeter(true)
+	damageMeterTicker = C_Timer.NewTicker(0.25, function()
+		pollDamageMeter(true)
+	end)
 end
 
 function module:StopDamageMeterPolling()
 	if damageMeterTicker then
+		pollDamageMeter(true)
 		damageMeterTicker:Cancel()
 		damageMeterTicker = nil
 	end
@@ -384,4 +452,11 @@ function module:OnEnable()
 	Parrot:RegisterBlizzardEvent(self, "UNIT_SPELLCAST_SUCCEEDED", "OnUnitSpellcastSucceeded")
 	Parrot:RegisterBlizzardEvent(self, "PLAYER_REGEN_DISABLED", "StartDamageMeterPolling")
 	Parrot:RegisterBlizzardEvent(self, "PLAYER_REGEN_ENABLED", "StopDamageMeterPolling")
+	if Parrot.combatLogBlocked and damageMeterAvailable() then
+		wipe(damageMeterLastTotals)
+		pollDamageMeter(false)
+		if isPlayerInCombat() then
+			self:StartDamageMeterPolling()
+		end
+	end
 end

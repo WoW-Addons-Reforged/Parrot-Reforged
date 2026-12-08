@@ -1,18 +1,18 @@
-name: ✨ Feature / Faction Request
-description: Suggest a new feature, UI improvement, or missing faction/reputation source
+name: ✨ Feature Request
+description: Suggest a new feature, animation style, trigger, or UI improvement for Parrot Reforged
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Have an idea to make **Factionizer** even better, or want a missing faction/reputation source added? Let us know!
+        Have an idea to make **Parrot Reforged** even better? Let us know!
 
   - type: textarea
     id: problem
     attributes:
       label: Problem / Use Case
-      description: A clear and concise description of the faction, expansion, or reputation workflow this would improve.
+      description: A clear and concise description of the combat text, trigger, or UI workflow this would improve.
     validations:
       required: false
 
@@ -27,8 +27,8 @@ body:
   - type: textarea
     id: alternatives
     attributes:
-      label: Additional Context / Wowhead Links
-      description: Any relevant faction IDs, quest IDs, item IDs, or screenshots.
+      label: Additional Context / Screenshots
+      description: Any relevant spell IDs, animation references, or screenshots.
     validations:
       required: false
 
