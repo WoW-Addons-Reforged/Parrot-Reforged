@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-12
+
 ### Added
 - **About Tab (`Code/Parrot.lua`, `Code/ConfigWindow.lua`, `Locales/`)**: Added a dedicated **About / Über** sidebar section with version, author (`gOOvER`), license (`LGPL-2.1`), and copyable links to GitHub, Issues, CurseForge, Wago.io, and donation pages (`donate.goover.dev`, Ko-fi, Buy Me a Coffee).
 
