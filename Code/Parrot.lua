@@ -1149,6 +1149,76 @@ function Parrot:OnOptionsCreate()
 			},
 		}
 	})
+
+	local addonVersion = "1.0.3"
+	if _G.C_AddOns and _G.C_AddOns.GetAddOnMetadata then
+		addonVersion = _G.C_AddOns.GetAddOnMetadata("Parrot", "Version") or addonVersion
+	elseif _G.GetAddOnMetadata then
+		addonVersion = _G.GetAddOnMetadata("Parrot", "Version") or addonVersion
+	end
+
+	local function makeAboutLink(order, label, url)
+		return {
+			type = "input",
+			order = order,
+			name = label,
+			width = "full",
+			get = function() return url end,
+			set = function() end,
+		}
+	end
+
+	self:AddOption("about", {
+		type = "group",
+		name = L["About"],
+		desc = L["About Parrot Reforged"],
+		order = 999,
+		args = {
+			infoGroup = {
+				type = "group",
+				inline = true,
+				name = L["About Parrot Reforged"],
+				order = 1,
+				args = {
+					summary = {
+						type = "description",
+						order = 1,
+						fontSize = "medium",
+						name = string.format(
+							"|cffffd100%s:|r v%s\n|cffffd100%s:|r gOOvER (Original: ckknight, profalbert, nebula)\n|cffffd100%s:|r LGPL-2.1\n\n|cffaaaaaa%s|r",
+							L["Version"], addonVersion,
+							L["Author"],
+							L["License"],
+							L["Click any field and press Ctrl+C to copy the link."]
+						),
+					},
+				},
+			},
+			linksGroup = {
+				type = "group",
+				inline = true,
+				name = L["Links & Resources"],
+				order = 10,
+				args = {
+					github = makeAboutLink(1, L["GitHub Repository"], "https://github.com/gOOvER/Parrot-Reforged"),
+					issues = makeAboutLink(2, L["Report Bug / Issues"], "https://github.com/gOOvER/Parrot-Reforged/issues"),
+					curseforge = makeAboutLink(3, L["CurseForge"], "https://www.curseforge.com/wow/addons/parrot-reforged"),
+					wago = makeAboutLink(4, L["Wago.io"], "https://addons.wago.io/addons/parrot-reforged"),
+				},
+			},
+			donateGroup = {
+				type = "group",
+				inline = true,
+				name = L["Support & Donations"],
+				order = 20,
+				args = {
+					donate = makeAboutLink(1, L["Donation Page"], "https://donate.goover.dev"),
+					kofi = makeAboutLink(2, L["Ko-fi"], "https://ko-fi.com/goover"),
+					bmc = makeAboutLink(3, L["Buy Me a Coffee"], "https://www.buymeacoffee.com/goover"),
+				},
+			},
+		},
+	})
 end
 
 _G.Parrot = Parrot

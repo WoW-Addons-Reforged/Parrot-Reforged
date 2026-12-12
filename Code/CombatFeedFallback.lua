@@ -94,11 +94,12 @@ local MISS_ACTION_MAP = {
 }
 
 local ATTRIBUTION_WINDOW = 3.5
-local OFFENSIVE_ATTRIBUTION_WINDOW = 1.5
+local OFFENSIVE_ATTRIBUTION_WINDOW = 3.0
 local PERIODIC_AURA_WINDOW = 30
 local lastPlayerSpellID, lastPlayerSpellTime
 local lastOffensiveSpellID, lastOffensiveSpellTime, lastOffensiveTargetGUID
 local recentPlayerCasts = {}
+local playerMeleeSwinging = false
 
 local IsHelpfulSpellCompat = (C_Spell and C_Spell.IsSpellHelpful) or _G.IsHelpfulSpell
 local IsHarmfulSpellCompat = (C_Spell and C_Spell.IsSpellHarmful) or _G.IsHarmfulSpell
@@ -197,6 +198,7 @@ local AUTO_ATTACK_SPELL = 6603
 local IsCurrentSpellCompat = (C_Spell and C_Spell.IsCurrentSpell) or IsCurrentSpell
 
 local function isAutoAttacking()
+	if playerMeleeSwinging then return true end
 	if IsCurrentSpellCompat then
 		local ok, current = pcall(IsCurrentSpellCompat, AUTO_ATTACK_SPELL)
 		if ok and current then return true end
@@ -208,16 +210,29 @@ local function isAutoAttacking()
 	return false
 end
 
-local damageMeterActive = false
+local damageMeterLastCombatHit = 0
+
+local function isDamageMeterLiveInCombat()
+	return damageMeterLastCombatHit > 0 and (GetTime() - damageMeterLastCombatHit) <= 2.0
+end
 
 local function isPlayerInCombat()
 	return (UnitAffectingCombat and UnitAffectingCombat("player")) or InCombatLockdown() or false
+end
+
+local function isTargetEngagedWithPlayer()
+	if type(_G.UnitIsUnit) ~= "function" then return false end
+	local ok, same = pcall(_G.UnitIsUnit, "targettarget", "player")
+	return ok and same and true or false
 end
 
 local function outgoingDamageSpell(targetGUID)
 	local recentSpell = hasRecentOffensiveCast(targetGUID)
 	if recentSpell then
 		return recentSpell, true
+	end
+	if isAutoAttacking() then
+		return AUTO_ATTACK_SPELL, false
 	end
 	if not isPlayerInCombat() then
 		return nil, false
@@ -226,8 +241,8 @@ local function outgoingDamageSpell(targetGUID)
 	if dot then
 		return dot, true
 	end
-	if isAutoAttacking() then
-		return AUTO_ATTACK_SPELL, false
+	if isTargetEngagedWithPlayer() then
+		return lastOffensiveSpellID or AUTO_ATTACK_SPELL, false
 	end
 	return nil, false
 end
@@ -261,9 +276,9 @@ function module:OnUnitCombat(uid, event, unitTarget, action, flagText, amount, s
 			local pGUID = SafeUnitGUID("player") or "player"
 			local pName = SafeUnitName("player", UNKNOWN)
 			if DAMAGE_ACTIONS[action] then
-				-- When C_DamageMeter provides readable player-only deltas, suppress UNIT_COMBAT("target")
-				-- to prevent attributing other players' damage and duplicating our own hits.
-				if damageMeterActive then return end
+				-- Only suppress UNIT_COMBAT("target") if C_DamageMeter actually emitted readable
+				-- player-only damage deltas during active combat within the last 2 seconds.
+				if isDamageMeterLiveInCombat() then return end
 				local spellID = outgoingDamageSpell(tGUID)
 				-- Never attribute target damage when the player has no active offensive engagement with this target
 				if not spellID then return end
@@ -407,9 +422,6 @@ local function pollDamageMeterType(meterType, category, name, emitEvents)
 			spellSchoolCache[spellID] = schoolMask
 		end
 		if spellID and totalAmount and totalAmount > 0 then
-			if meterType == Enum.DamageMeterType.DamageDone then
-				damageMeterActive = true
-			end
 			local key = meterType .. ":" .. spellID
 			local previous = damageMeterLastTotals[key] or 0
 			local delta = totalAmount - previous
@@ -417,6 +429,9 @@ local function pollDamageMeterType(meterType, category, name, emitEvents)
 			damageMeterLastTotals[key] = totalAmount
 
 			if emitEvents and delta > 0 then
+				if meterType == Enum.DamageMeterType.DamageDone and isPlayerInCombat() then
+					damageMeterLastCombatHit = GetTime()
+				end
 				fire(category, name, delta, spellID, false, nil, nil, "player",
 					SafeUnitName("player", UNKNOWN), ns.Compat.GetSpellName(spellID), schoolMask)
 			end
@@ -438,7 +453,16 @@ function module:StartDamageMeterPolling()
 	end)
 end
 
+function module:OnPlayerEnterCombat()
+	playerMeleeSwinging = true
+end
+
+function module:OnPlayerLeaveCombat()
+	playerMeleeSwinging = false
+end
+
 function module:StopDamageMeterPolling()
+	playerMeleeSwinging = false
 	if damageMeterTicker then
 		pollDamageMeter(true)
 		damageMeterTicker:Cancel()
@@ -450,6 +474,8 @@ function module:OnEnable()
 	Parrot:RegisterBlizzardEvent(self, "UNIT_COMBAT", "OnUnitCombat")
 	Parrot:RegisterBlizzardEvent(self, "UNIT_AURA", "OnUnitAura")
 	Parrot:RegisterBlizzardEvent(self, "UNIT_SPELLCAST_SUCCEEDED", "OnUnitSpellcastSucceeded")
+	Parrot:RegisterBlizzardEvent(self, "PLAYER_ENTER_COMBAT", "OnPlayerEnterCombat")
+	Parrot:RegisterBlizzardEvent(self, "PLAYER_LEAVE_COMBAT", "OnPlayerLeaveCombat")
 	Parrot:RegisterBlizzardEvent(self, "PLAYER_REGEN_DISABLED", "StartDamageMeterPolling")
 	Parrot:RegisterBlizzardEvent(self, "PLAYER_REGEN_ENABLED", "StopDamageMeterPolling")
 	if Parrot.combatLogBlocked and damageMeterAvailable() then

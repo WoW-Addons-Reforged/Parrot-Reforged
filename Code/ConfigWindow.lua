@@ -76,6 +76,7 @@ local NAV_ITEMS = {
 	{ key = "suppressions", labelKey = "Suppressions",    icon = "Interface\\Icons\\Spell_Holy_Silence" },
 	{ key = "sharing",      labelKey = "Import / Export", icon = "Interface\\Icons\\INV_Scroll_03" },
 	{ key = "profiles",     labelKey = "Profiles",        icon = "Interface\\Icons\\INV_Misc_Book_09" },
+	{ key = "about",        labelKey = "About",           icon = "Interface\\Icons\\INV_Misc_QuestionMark" },
 }
 
 local function UpdateFooterStates()
